@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Hands On Physiotherapy — Entrance</title>
+<style>
+  html,body{margin:0;padding:0;background:#dfe6ea;font-family:Georgia,serif}
+  #stage{position:fixed;inset:0}
+  #stage canvas{display:block;width:100%;height:100%}
+  .cue{min-height:100vh;position:relative;z-index:2;pointer-events:none}
+  #cap{position:fixed;left:22px;bottom:20px;z-index:5;color:#10344d;background:rgba(255,255,255,.82);
+       padding:10px 16px;border-radius:10px;font-size:15px;letter-spacing:.14em;text-transform:uppercase}
+  #cap b{color:#1d7a3a}
+  #hint{position:fixed;right:22px;bottom:20px;z-index:5;color:#335;font-size:13px;background:rgba(255,255,255,.7);
+        padding:8px 12px;border-radius:10px;letter-spacing:.1em}
+  #fall{position:fixed;inset:0;object-fit:cover;width:100%;height:100%;display:none}
+</style></head>
+<body>
+<div id="stage"></div>
+<img id="fall" src="assets/sign.jpg" alt=""/>
+<div id="cap"><b>Hands On Physiotherapy</b> · <span id="cueName">Street</span></div>
+<div id="hint">SCROLL TO WALK IN ↓</div>
+<section class="cue"></section><section class="cue"></section><section class="cue"></section>
+<section class="cue"></section><section class="cue"></section><section class="cue"></section>
+<script type="importmap">{"imports":{"three":"./three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const stage=document.getElementById('stage');
+let renderer;
+try{ renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'}); }
+catch(e){ document.getElementById('fall').style.display='block'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05;
+stage.appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xcdd9df);
+scene.fog=new THREE.Fog(0xcdd9df,18,42);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,100);
+
+scene.add(new THREE.HemisphereLight(0xeaf2f7,0x8a8f8c,.95));
+const sun=new THREE.DirectionalLight(0xfff2dd,1.6);
+sun.position.set(-6,10,9); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-12; sun.shadow.camera.right=12;
+scene.add(sun);
+const inLight=new THREE.PointLight(0xffffff,30,14,1.4); inLight.position.set(0,3,-5); scene.add(inLight);
+
+const texLoader=new THREE.TextureLoader();
+function tex(p,srgb=true){ const t=texLoader.load(p); if(srgb)t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; return t; }
+function canvasTex(draw,w=512,h=512,rx=1,ry=1){
+  const c=document.createElement('canvas'); c.width=w; c.height=h; draw(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry);
+  t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; return t;
+}
+const stoneTex=canvasTex((g,w,h)=>{ g.fillStyle='#cfd0cb'; g.fillRect(0,0,w,h);
+  for(let y=0;y<8;y++)for(let x=0;x<4;x++){ g.fillStyle=`rgba(${140+Math.random()*40},${140+Math.random()*40},${135+Math.random()*35},.35)`;
+    g.fillRect(x*128+((y%2)*64)-64,y*64,126,62);} g.strokeStyle='rgba(90,90,88,.5)';
+  for(let y=0;y<=8;y++){g.beginPath();g.moveTo(0,y*64);g.lineTo(w,y*64);g.stroke();} },512,512,5,2);
+const brickTex=canvasTex((g,w,h)=>{ g.fillStyle='#8d4a3c'; g.fillRect(0,0,w,h);
+  for(let y=0;y<16;y++)for(let x=0;x<8;x++){ g.fillStyle=`rgba(${120+Math.random()*50},${55+Math.random()*25},${40+Math.random()*20},.8)`;
+    g.fillRect(x*64+((y%2)*32)-32,y*32,62,30);} },512,512,6,2);
+const concreteTex=canvasTex((g,w,h)=>{ g.fillStyle='#b9bcba'; g.fillRect(0,0,w,h);
+  for(let i=0;i<9000;i++){ g.fillStyle=`rgba(${100+Math.random()*80},${100+Math.random()*80},${100+Math.random()*80},.25)`;
+    g.fillRect(Math.random()*w,Math.random()*h,2,2);} g.strokeStyle='rgba(80,80,80,.6)'; g.lineWidth=3;
+  g.strokeRect(0,0,w,h); },512,512,8,3);
+const carpetTex=canvasTex((g,w,h)=>{ g.fillStyle='#77726c'; g.fillRect(0,0,w,h);
+  for(let i=0;i<12000;i++){ g.fillStyle=`rgba(${90+Math.random()*60},${88+Math.random()*55},${82+Math.random()*50},.3)`;
+    g.fillRect(Math.random()*w,Math.random()*h,2,2);} },512,512,6,6);
+
+const M={
+  stone:new THREE.MeshStandardMaterial({map:stoneTex,roughness:.9}),
+  brick:new THREE.MeshStandardMaterial({map:brickTex,roughness:.95}),
+  white:new THREE.MeshStandardMaterial({color:0xf4f4f2,roughness:.6}),
+  frame:new THREE.MeshStandardMaterial({color:0xdfe3e2,roughness:.4,metalness:.35}),
+  glass:new THREE.MeshPhysicalMaterial({color:0x9fb6ad,roughness:.08,metalness:.1,transparent:true,opacity:.45}),
+  darkGlass:new THREE.MeshStandardMaterial({color:0x33473f,roughness:.15,metalness:.3}),
+  mint:new THREE.MeshStandardMaterial({color:0xd7e8d2,roughness:.95}),
+  carpet:new THREE.MeshStandardMaterial({map:carpetTex,roughness:1}),
+  black:new THREE.MeshStandardMaterial({color:0x1c1c1e,roughness:.55}),
+  steel:new THREE.MeshStandardMaterial({color:0xb9bdc0,roughness:.35,metalness:.7}),
+};
+function box(w,h,d,mat,x,y,z,parent=scene,shadow=true){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  m.position.set(x,y,z); m.castShadow=shadow; m.receiveShadow=true; parent.add(m); return m;
+}
+function plane(w,h,mat,x,y,z,ry=0,parent=scene){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);
+  m.position.set(x,y,z); m.rotation.y=ry; m.receiveShadow=true; parent.add(m); return m;
+}
+
+/* ---------- street ---------- */
+const walk=plane(32,7.5, new THREE.MeshStandardMaterial({map:concreteTex,roughness:1}),0,0.01,3.4); walk.rotation.x=-Math.PI/2;
+const road=plane(36,9,new THREE.MeshStandardMaterial({color:0x55585c,roughness:1}),0,-.01,11.5); road.rotation.x=-Math.PI/2;
+// snow patches
+const snowMat=new THREE.MeshStandardMaterial({color:0xf6f9fb,roughness:.85});
+[[-5.5,5.6,4.5,1.1],[4.8,5.8,5,1],[0.5,6.1,3.4,.7],[-1.8,.9,2.6,.5]].forEach(([x,z,w,d])=>{
+  const s=plane(w,d,snowMat,x,.03,z); s.rotation.x=-Math.PI/2; });
+// tree (lathe trunk + branch cylinders)
+const tree=new THREE.Group(); tree.position.set(-5.4,0,3.1); scene.add(tree);
+const trunkPts=[]; for(let i=0;i<=8;i++){ const t=i/8; trunkPts.push(new THREE.Vector2(.20*(1-t)+.05*t, t*3.2)); }
+const trunk=new THREE.Mesh(new THREE.LatheGeometry(trunkPts,20),new THREE.MeshStandardMaterial({color:0x4c423a,roughness:1}));
+trunk.castShadow=true; tree.add(trunk);
+const branchMat=trunk.material;
+[[.5,3.2,.2,1.6,.9],[-.6,3.4,-.3,1.4,1.1],[.1,3.6,.5,1.2,1.3],[-.3,3.1,.6,1.1,.8]].forEach(([x,y,z,l,r])=>{
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(.02,.06,l,8),branchMat);
+  b.position.set(x,y,z); b.rotation.z=r; b.castShadow=true; tree.add(b); });
+
+/* ---------- facade ---------- */
+box(14.6,4.3,.5,M.stone,0,2.15,-.25);
+box(14.6,2.1,.5,M.brick,0,5.35,-.25);
+box(15.2,.26,.9,M.white,0,4.32,-.2);
+// sign
+plane(13.2,1.18,new THREE.MeshStandardMaterial({map:tex('assets/sign.jpg'),roughness:.5}),0,3.68,.02);
+// transom glass row over windows
+plane(6.2,.38,new THREE.MeshStandardMaterial({color:0x44584f,roughness:.2,metalness:.25}),-3.45,2.62,.02);
+// posters
+['poster1','poster2','poster3','poster4'].forEach((p,i)=>{
+  const x=-5.85+i*1.62;
+  plane(1.42,2.42,M.frame,x,1.24,.015);
+  plane(1.3,2.3,new THREE.MeshStandardMaterial({map:tex(`assets/${p}.jpg`),roughness:.35}),x,1.24,.03);
+});
+// 338 transom + door
+plane(1.85,.62,M.darkGlass,2.35,2.72,.02);
+plane(1.7,.55,new THREE.MeshStandardMaterial({map:tex('assets/transom338.jpg'),roughness:.3}),2.35,2.72,.03);
+box(.12,2.42,.14,M.frame,1.32,1.21,.05); box(.12,2.42,.14,M.frame,3.38,1.21,.05);
+const doorPivot=new THREE.Group(); doorPivot.position.set(1.38,0,.06); scene.add(doorPivot);
+const door=box(1.94,2.38,.07,M.frame,.97,1.19,0,doorPivot);
+plane(1.7,2.14,new THREE.MeshStandardMaterial({map:tex('assets/doorposter.jpg'),roughness:.3}),.97,1.19,.05,0,doorPivot);
+const knob=new THREE.Mesh(new THREE.SphereGeometry(.05,16,12),M.steel);
+knob.position.set(1.78,1.15,.09); doorPivot.add(knob);
+
+/* ---------- interior ---------- */
+const room=new THREE.Group(); scene.add(room);
+const floor=plane(13,9.6,M.carpet,0,.02,-5.1,0,room); floor.rotation.x=-Math.PI/2;
+box(13,3.4,.2,M.mint,0,1.7,-9.9,room);                    // back wall
+box(.2,3.4,9.6,M.mint,-6.5,1.7,-5.1,room);                 // left wall
+box(.2,3.4,9.6,new THREE.MeshStandardMaterial({color:0xf2f2ee,roughness:.95}),6.5,1.7,-5.1,room);
+box(13,.15,9.6,new THREE.MeshStandardMaterial({color:0xf4f4f0,roughness:.9,emissive:0x888888,emissiveIntensity:.5}),0,3.42,-5.1,room);                 // ceiling
+// ceiling light panels
+for(let i=0;i<4;i++){ const lp=plane(1.7,.8,new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:1.4}),-3+i*2.2,3.33,-4.5,0,room); lp.rotation.x=Math.PI/2; }
+// logo sign on back wall
+plane(2.6,1.05,new THREE.MeshStandardMaterial({map:tex('assets/logosign.jpg'),roughness:.4,transparent:false}),0,2.15,-9.78,0,room);
+// mirror inside, left of door
+const mirror=plane(1.1,2.2,new THREE.MeshPhysicalMaterial({color:0xdfe9ea,roughness:.05,metalness:.6}),.4,1.5,-.45,0,room);
+// treatment table (right)
+const table=new THREE.Group(); table.position.set(4.3,0,-7.0); table.rotation.y=-.12; room.add(table);
+box(2.2,.22,.85,M.black,0,.82,0,table);
+box(.7,.5,.85,M.black,-.95,1.05,0,table);                  // raised head end
+[[-1,-.32],[1,-.32],[-1,.32],[1,.32]].forEach(([x,z])=>box(.08,.72,.08,M.steel,x,.36,z,table));
+box(2.0,.06,.7,M.steel,0,.42,0,table);
+// exercise ball + basketball
+const ball=new THREE.Mesh(new THREE.SphereGeometry(.46,40,28),new THREE.MeshStandardMaterial({color:0x3a6ea8,roughness:.35}));
+ball.position.set(.4,.46,-5.2); ball.castShadow=true; room.add(ball);
+const bb=new THREE.Mesh(new THREE.SphereGeometry(.17,28,20),new THREE.MeshStandardMaterial({color:0xc96a28,roughness:.7}));
+bb.position.set(-.7,.17,-4.4); bb.castShadow=true; room.add(bb);
+// foam blocks
+box(.55,1.05,.4,new THREE.MeshStandardMaterial({color:0x27355e,roughness:.8}),-1.5,.53,-5.6,room);
+box(.55,.9,.4,new THREE.MeshStandardMaterial({color:0x27355e,roughness:.8}),-2.15,.45,-5.6,room);
+// exercise bike (simple, right foreground)
+const bike=new THREE.Group(); bike.position.set(4.6,0,-3.4); bike.rotation.y=-.7; room.add(bike);
+box(.16,.5,.9,M.black,0,.25,0,bike);
+const wheel=new THREE.Mesh(new THREE.TorusGeometry(.3,.05,12,32),M.black); wheel.position.set(0,.32,.35); bike.add(wheel);
+box(.07,.7,.07,M.steel,0,.75,-.25,bike); box(.5,.07,.3,M.black,0,1.12,-.25,bike);
+
+/* ---------- camera journey (Marino system: keyframes + smooth blend) ---------- */
+const KEYS=[
+ {p:[-6.8,2.1,14.5], t:[1.2,2.4,0]},     // street
+ {p:[-3.6,1.9,8.2],  t:[1.4,2.5,0]},     // approach
+ {p:[-.8,2.3,4.8],   t:[1.8,2.7,0]},     // front / sign
+ {p:[2.35,1.75,2.3], t:[2.35,1.55,-1]},  // threshold
+ {p:[2.3,1.68,.2],   t:[1.6,1.5,-6]},   // through the door
+ {p:[.8,1.8,-2.8], t:[1.2,1.3,-9.8]},  // inside — logo wall + table
+];
+const CUES=['Street','Approach','The Front','Threshold — 338','Welcome In','Treatment Room'];
+const cueEl=document.getElementById('cueName');
+const q=new URLSearchParams(location.search);
+function smooth(a,b,x){ const t=Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*(3-2*t); }
+function render(){
+  let u;
+  if(q.has('u')) u=parseFloat(q.get('u'));
+  else { const max=document.body.scrollHeight-innerHeight; u=(scrollY/Math.max(max,1))*5; }
+  const i=Math.min(4,Math.floor(u)), f=smooth(0,1,u-i);
+  const A=KEYS[i], B=KEYS[i+1];
+  camera.position.set(
+    A.p[0]+(B.p[0]-A.p[0])*f, A.p[1]+(B.p[1]-A.p[1])*f, A.p[2]+(B.p[2]-A.p[2])*f);
+  camera.lookAt(A.t[0]+(B.t[0]-A.t[0])*f, A.t[1]+(B.t[1]-A.t[1])*f, A.t[2]+(B.t[2]-A.t[2])*f);
+  doorPivot.rotation.y=-1.8*smooth(2.55,3.55,u);
+  cueEl.textContent=CUES[Math.round(u)];
+  renderer.render(scene,camera);
+  requestAnimationFrame(render);
+}
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+render();
+</script>
+</body></html>
